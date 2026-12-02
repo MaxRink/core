@@ -147,6 +147,9 @@
       "start": {
         "name": "[%key:common::action::start%]"
       },
+      "start_valve_calibration": {
+        "name": "Start valve calibration"
+      },
       "stop": {
         "name": "[%key:common::action::stop%]"
       },
@@ -713,6 +716,22 @@
           "high": "[%key:common::state::high%]",
           "low": "[%key:common::state::low%]",
           "medium": "[%key:common::state::medium%]"
+        }
+      },
+      "valve_calibration_last_error": {
+        "name": "Last valve calibration error",
+        "state": {
+          "e1": "Error E1",
+          "e2": "Error E2",
+          "no_error": "No error"
+        }
+      },
+      "valve_calibration_status": {
+        "name": "Valve calibration status",
+        "state": {
+          "calibrated": "Calibrated",
+          "in_progress": "In progress",
+          "not_calibrated": "Not calibrated"
         }
       },
       "valve_position": {

@@ -1103,6 +1103,47 @@ async def test_aqara_thermostat_w500_setpoint_change_amount_null_at_startup(
     assert state.state == "2.0"
 
 
+@pytest.mark.parametrize("node_fixture", ["ikea_liljebagge_thermostat"])
+async def test_ikea_valve_calibration_sensors(
+    hass: HomeAssistant,
+    matter_client: MagicMock,
+    matter_node: MatterNode,
+) -> None:
+    """Test the IKEA ValveCalibration status and error sensors."""
+    status_entity = "sensor.liljebagge_radiator_thermostat_valve_calibration_status"
+    error_entity = "sensor.liljebagge_radiator_thermostat_last_valve_calibration_error"
+
+    state = hass.states.get(status_entity)
+    assert state
+    assert state.state == "calibrated"
+    state = hass.states.get(error_entity)
+    assert state
+    assert state.state == "no_error"
+
+    set_node_attribute(matter_node, 1, 0x117CFC01, 0, 1)
+    await trigger_subscription_callback(hass, matter_client)
+    state = hass.states.get(status_entity)
+    assert state
+    assert state.state == "in_progress"
+
+    set_node_attribute(matter_node, 1, 0x117CFC01, 0, 0)
+    set_node_attribute(matter_node, 1, 0x117CFC01, 1, 2)
+    await trigger_subscription_callback(hass, matter_client)
+    state = hass.states.get(status_entity)
+    assert state
+    assert state.state == "not_calibrated"
+    state = hass.states.get(error_entity)
+    assert state
+    assert state.state == "e2"
+
+    # Unknown values are not mapped
+    set_node_attribute(matter_node, 1, 0x117CFC01, 0, 7)
+    await trigger_subscription_callback(hass, matter_client)
+    state = hass.states.get(status_entity)
+    assert state
+    assert state.state == STATE_UNKNOWN
+
+
 @pytest.mark.parametrize("node_fixture", ["eve_thermo_v5"])
 async def test_eve_thermo_v5_setpoint_change_not_discovered(
     hass: HomeAssistant,

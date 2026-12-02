@@ -11,6 +11,7 @@ from matter_server.client.models import device_types
 from matter_server.common.custom_clusters import (
     DraftElectricalMeasurementCluster,
     EveCluster,
+    IkeaValveCalibrationCluster,
     NeoCluster,
     ThirdRealityMeteringCluster,
 )
@@ -166,6 +167,19 @@ BOOT_REASON_MAP = {
     clusters.GeneralDiagnostics.Enums.BootReasonEnum.kSoftwareUpdateCompleted: "software_update_completed",
     clusters.GeneralDiagnostics.Enums.BootReasonEnum.kSoftwareReset: "software_reset",
     clusters.GeneralDiagnostics.Enums.BootReasonEnum.kUnknownEnumValue: None,
+}
+
+# The client models the IKEA ValveCalibration enum8 attributes as plain integers.
+IKEA_VALVE_CALIBRATION_STATUS_MAP = {
+    0: "not_calibrated",
+    1: "in_progress",
+    2: "calibrated",
+}
+
+IKEA_VALVE_CALIBRATION_ERROR_MAP = {
+    0: "no_error",
+    1: "e1",
+    2: "e2",
 }
 
 BOOST_STATE_MAP = {
@@ -1005,6 +1019,34 @@ DISCOVERY_SCHEMAS = [
         entity_class=MatterSensor,
         required_attributes=(NeoCluster.Attributes.Current,),
         absent_clusters=(clusters.ElectricalPowerMeasurement,),
+    ),
+    MatterDiscoverySchema(
+        platform=Platform.SENSOR,
+        entity_description=MatterSensorEntityDescription(
+            key="IkeaValveCalibrationStatus",
+            translation_key="valve_calibration_status",
+            device_class=SensorDeviceClass.ENUM,
+            entity_category=EntityCategory.DIAGNOSTIC,
+            options=list(IKEA_VALVE_CALIBRATION_STATUS_MAP.values()),
+            device_to_ha=IKEA_VALVE_CALIBRATION_STATUS_MAP.get,
+        ),
+        entity_class=MatterSensor,
+        required_attributes=(IkeaValveCalibrationCluster.Attributes.CalibrationStatus,),
+    ),
+    MatterDiscoverySchema(
+        platform=Platform.SENSOR,
+        entity_description=MatterSensorEntityDescription(
+            key="IkeaValveCalibrationLastError",
+            translation_key="valve_calibration_last_error",
+            device_class=SensorDeviceClass.ENUM,
+            entity_category=EntityCategory.DIAGNOSTIC,
+            options=list(IKEA_VALVE_CALIBRATION_ERROR_MAP.values()),
+            device_to_ha=IKEA_VALVE_CALIBRATION_ERROR_MAP.get,
+        ),
+        entity_class=MatterSensor,
+        required_attributes=(
+            IkeaValveCalibrationCluster.Attributes.LastCalibrationError,
+        ),
     ),
     MatterDiscoverySchema(
         platform=Platform.SENSOR,

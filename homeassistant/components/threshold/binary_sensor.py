@@ -17,6 +17,8 @@ from homeassistant.const import (
     CONF_DEVICE_CLASS,
     CONF_ENTITY_ID,
     CONF_NAME,
+    STATE_OFF,
+    STATE_ON,
     STATE_UNAVAILABLE,
     STATE_UNKNOWN,
 )
@@ -35,6 +37,7 @@ from homeassistant.helpers.entity_platform import (
     AddEntitiesCallback,
 )
 from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.helpers.typing import ConfigType, DiscoveryInfoType
 
 from .const import (
@@ -154,7 +157,7 @@ def _threshold_type(lower: float | None, upper: float | None) -> str:
     return TYPE_UPPER
 
 
-class ThresholdSensor(BinarySensorEntity):
+class ThresholdSensor(BinarySensorEntity, RestoreEntity):
     """Representation of a Threshold sensor."""
 
     _attr_should_poll = False
@@ -195,10 +198,22 @@ class ThresholdSensor(BinarySensorEntity):
         self._attr_device_class = device_class
         self._state_position = POSITION_UNKNOWN
         self.sensor_value: float | None = None
+        self._restored_state: tuple[bool, str] | None = None
 
     @override
     async def async_added_to_hass(self) -> None:
         """Run when entity about to be added to hass."""
+        if (
+            (last_state := await self.async_get_last_state()) is not None
+            and last_state.state in (STATE_ON, STATE_OFF)
+            and (
+                position := last_state.attributes.get(
+                    ThresholdEntityStateAttribute.POSITION
+                )
+            )
+            in (POSITION_ABOVE, POSITION_BELOW, POSITION_IN_RANGE)
+        ):
+            self._restored_state = (last_state.state == STATE_ON, position)
         self._async_setup_sensor()
 
     @callback
@@ -280,6 +295,12 @@ class ThresholdSensor(BinarySensorEntity):
             self._state_position = POSITION_UNKNOWN
             self._attr_is_on = None
             return
+
+        # The restored state only applies inside the hysteresis band of the
+        # first numeric value; a value outside the band overrides it below.
+        if self._restored_state is not None:
+            self._attr_is_on, self._state_position = self._restored_state
+            self._restored_state = None
 
         if self.threshold_type == TYPE_LOWER:
             if self._attr_is_on is None:

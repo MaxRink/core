@@ -1,7 +1,7 @@
 """The test for the threshold sensor platform."""
 
 import pytest
-from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry, mock_restore_cache
 
 from homeassistant.components.binary_sensor import DOMAIN as BINARY_SENSOR_DOMAIN
 from homeassistant.components.threshold.const import (
@@ -30,7 +30,7 @@ from homeassistant.const import (
     Platform,
     UnitOfTemperature,
 )
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.setup import async_setup_component
 
@@ -643,3 +643,75 @@ async def test_device_id_yaml(
 
     assert hass.states.get("binary_sensor.threshold") is not None
     assert "attempts to attach a device to an entity" not in caplog.text
+
+
+RESTORED_ON = State(
+    "binary_sensor.threshold",
+    STATE_ON,
+    {ThresholdEntityStateAttribute.POSITION: POSITION_ABOVE},
+)
+
+
+@pytest.mark.parametrize(
+    ("restored_states", "vals", "expected_position", "expected_state"),
+    [
+        pytest.param(
+            (RESTORED_ON,), [16], POSITION_ABOVE, STATE_ON, id="restored_on_in_band"
+        ),
+        pytest.param(
+            (RESTORED_ON,),
+            [STATE_UNAVAILABLE, 16],
+            POSITION_ABOVE,
+            STATE_ON,
+            id="restored_on_unavailable_then_in_band",
+        ),
+        pytest.param(
+            (RESTORED_ON,),
+            [12],
+            POSITION_BELOW,
+            STATE_OFF,
+            id="restored_on_below_band",
+        ),
+        pytest.param(
+            (
+                State(
+                    "binary_sensor.threshold",
+                    STATE_ON,
+                    {ThresholdEntityStateAttribute.POSITION: POSITION_UNKNOWN},
+                ),
+            ),
+            [16],
+            POSITION_BELOW,
+            STATE_OFF,
+            id="restored_on_without_position",
+        ),
+        pytest.param((), [16], POSITION_BELOW, STATE_OFF, id="nothing_restored"),
+    ],
+)
+async def test_sensor_upper_hysteresis_restore(
+    hass: HomeAssistant,
+    restored_states: tuple[State, ...],
+    vals: list[float | str],
+    expected_position: str,
+    expected_state: str,
+) -> None:
+    """Test the restored state is kept while the source is inside the band."""
+    mock_restore_cache(hass, restored_states)
+    config = {
+        Platform.BINARY_SENSOR: {
+            CONF_PLATFORM: "threshold",
+            CONF_UPPER: "15",
+            CONF_HYSTERESIS: "2.5",
+            CONF_ENTITY_ID: "sensor.test_monitored",
+        }
+    }
+
+    assert await async_setup_component(hass, BINARY_SENSOR_DOMAIN, config)
+    await hass.async_block_till_done()
+
+    for val in vals:
+        hass.states.async_set("sensor.test_monitored", val)
+        await hass.async_block_till_done()
+    state = hass.states.get("binary_sensor.threshold")
+    assert state.attributes[ThresholdEntityStateAttribute.POSITION] == expected_position
+    assert state.state == expected_state
